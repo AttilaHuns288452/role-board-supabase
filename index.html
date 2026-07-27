@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Team Role Board — Supabase</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #12151a;
+    --row-bg: #1b1f27;
+    --row-bg-alt: #1e232c;
+    --border: #2a303b;
+    --accent: #7ee0c3;
+    --accent-dim: #3a5c52;
+    --text: #e6e9ee;
+    --text-dim: #8b93a1;
+    --card-bg: #262c36;
+    --card-border: #343b47;
+    --danger: #e07e7e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'SF Mono', 'Consolas', 'Menlo', monospace;
+    padding: 24px;
+  }
+  h1 {
+    font-size: 18px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 4px 0;
+    font-weight: 600;
+  }
+  .sub {
+    color: var(--text-dim);
+    font-size: 12px;
+    margin-bottom: 20px;
+  }
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .toolbar input {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    color: var(--text);
+    padding: 8px 10px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 13px;
+  }
+  .toolbar input#new-item-input { min-width: 200px; }
+  button {
+    background: var(--accent-dim);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    letter-spacing: 0.03em;
+  }
+  button:hover { background: var(--accent); color: #10141a; }
+  button.ghost {
+    background: transparent;
+    border: 1px solid var(--card-border);
+    color: var(--text-dim);
+  }
+  button.ghost:hover { border-color: var(--text-dim); color: var(--text); }
+
+  #board {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .row {
+    display: flex;
+    align-items: stretch;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    min-height: 56px;
+  }
+  .row-label {
+    width: 180px;
+    flex-shrink: 0;
+    background: var(--row-bg-alt);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    gap: 6px;
+    border-right: 1px solid var(--border);
+  }
+  .row-label span {
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    outline: none;
+  }
+  .row-label span[contenteditable="true"]:focus {
+    background: var(--card-bg);
+    border-radius: 3px;
+    padding: 2px 4px;
+  }
+  .row-actions {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .row-actions button {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+  .row-actions .dup { border-color: var(--text-dim); color: var(--text-dim); background: transparent; }
+  .row-actions .dup:hover { color: var(--accent); border-color: var(--accent); background: transparent; }
+  .row-actions .del { border-color: var(--danger); color: var(--danger); background: transparent; }
+  .row-actions .del:hover { background: var(--danger); color: #10141a; }
+
+  .row-items {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 6px;
+    padding: 8px;
+    background: var(--row-bg);
+    min-height: 40px;
+    transition: background 0.15s;
+  }
+  .row-items.dragover {
+    background: #22303040;
+    outline: 1px dashed var(--accent);
+    outline-offset: -3px;
+  }
+
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 4px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: grab;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .card:active { cursor: grabbing; }
+  .card.dragging { opacity: 0.35; }
+  .card .x {
+    color: var(--text-dim);
+    font-size: 12px;
+    cursor: pointer;
+    padding: 0 2px;
+  }
+  .card .x:hover { color: var(--danger); }
+  .card .x.dup-item:hover { color: var(--accent); }
+
+  /* Confidence dot */
+  .conf-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    cursor: pointer;
+    flex-shrink: 0;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  .conf-dot.low    { background: #e07e7e; }
+  .conf-dot.medium { background: #e0c37e; }
+  .conf-dot.high   { background: #7ee07e; }
+  .conf-dot:hover { transform: scale(1.3); }
+
+  #unassigned-wrap {
+    margin-bottom: 10px;
+  }
+  #unassigned-wrap .row-label span { color: var(--accent); }
+
+  /* Banner */
+  #config-banner {
+    display: none;
+    background: #3a2424;
+    border: 1px solid var(--danger);
+    color: var(--danger);
+    padding: 10px 14px;
+    border-radius: 4px;
+    font-size: 13px;
+    margin-bottom: 20px;
+  }
+
+  /* Loading */
+  #loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 40px;
+    color: var(--text-dim);
+    font-size: 14px;
+  }
+  .spinner {
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--card-border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  ::placeholder { color: var(--text-dim); }
+</style>
+</head>
+<body>
+
+<h1>Team Role Board</h1>
+<div class="sub">Drag items between roles · Click the dot to cycle confidence · All data persisted in Supabase</div>
+
+<div id="config-banner">⚠ Configure your Supabase URL and key in the script section of index.html</div>
+
+<div class="toolbar">
+  <input id="new-item-input" type="text" placeholder="New item name...">
+  <button id="add-item-btn">+ Add Item (to Unassigned)</button>
+  <input id="new-role-input" type="text" placeholder="New role name...">
+  <button id="add-role-btn">+ Add Role</button>
+  <button id="seed-btn" class="ghost">Seed Default Data</button>
+</div>
+
+<div id="loading"><div class="spinner"></div>Loading from Supabase…</div>
+
+<div id="unassigned-wrap"></div>
+<div id="board"></div>
+
+<script>
+// ── Supabase Config ──────────────────────────────────────────
+const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+const SUPABASE_KEY = 'YOUR_SUPABASE_ANON_KEY';
+// ─────────────────────────────────────────────────────────────
+
+const defaultRoles = [
+  "Project Manager", "Full Stack Dev", "Back End Dev",
+  "Front End Dev", "Database Dev", "UI/UX",
+  "Quality Assurance", "Hardware Engineer", "Firmware Engineer"
+];
+const defaultMembers = [
+  "Attila Sabiniano", "Bernadette B. Lalata", "Jeremy Cabuntas",
+  "Jessica Palma", "Louie Jein Banting", "Maron Fajardo",
+  "Mcraven Akira Fernandez", "Michael Litang"
+];
+
+const CONFIGURED = SUPABASE_URL !== 'YOUR_SUPABASE_URL' && SUPABASE_KEY !== 'YOUR_SUPABASE_ANON_KEY';
+let supabase = null;
+
+if (CONFIGURED) {
+  supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+} else {
+  document.getElementById('config-banner').style.display = 'block';
+  document.getElementById('loading').innerHTML = '<span style="color:var(--danger)">Supabase not configured. Edit index.html and refresh.</span>';
+}
+
+// ── State ────────────────────────────────────────────────────
+let roles = [];      // [{id, name, position}]
+let members = [];    // [{id, text, role_id, confidence, position}]
+
+// ── Data access ──────────────────────────────────────────────
+async function fetchAll() {
+  const [{ data: r }, { data: m }] = await Promise.all([
+    supabase.from('roles').select('*').order('position', { ascending: true }),
+    supabase.from('members').select('*').order('position', { ascending: true })
+  ]);
+  roles = r || [];
+  members = m || [];
+}
+
+function membersIn(roleId) {
+  return members.filter(m => m.role_id === roleId);
+}
+function unassignedMembers() {
+  return members.filter(m => m.role_id === null);
+}
+
+// ── Render ───────────────────────────────────────────────────
+function render() {
+  document.getElementById('loading').style.display = 'none';
+  const wrap = document.getElementById('unassigned-wrap');
+  wrap.innerHTML = '';
+  wrap.appendChild(buildRow({ id: null, name: 'Unassigned' }, true));
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  roles.forEach(row => board.appendChild(buildRow(row, false)));
+}
+
+function buildRow(row, isUnassigned) {
+  const rowEl = document.createElement('div');
+  rowEl.className = 'row';
+
+  const label = document.createElement('div');
+  label.className = 'row-label';
+
+  const nameSpan = document.createElement('span');
+  nameSpan.textContent = row.name;
+  if (!isUnassigned) {
+    nameSpan.contentEditable = "true";
+    nameSpan.spellcheck = false;
+    nameSpan.addEventListener('blur', async () => {
+      const newName = nameSpan.textContent.trim() || row.name;
+      if (newName !== row.name) {
+        await supabase.from('roles').update({ name: newName }).eq('id', row.id);
+        row.name = newName;
+      }
+    });
+    nameSpan.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); nameSpan.blur(); }
+    });
+  }
+  label.appendChild(nameSpan);
+
+  if (!isUnassigned) {
+    const actions = document.createElement('div');
+    actions.className = 'row-actions';
+
+    const dupBtn = document.createElement('button');
+    dupBtn.className = 'dup';
+    dupBtn.textContent = '⧉';
+    dupBtn.title = 'Duplicate role';
+    dupBtn.onclick = () => duplicateRow(row.id);
+    actions.appendChild(dupBtn);
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'del';
+    delBtn.textContent = '✕';
+    delBtn.title = 'Delete role (items → Unassigned)';
+    delBtn.onclick = () => deleteRow(row.id);
+    actions.appendChild(delBtn);
+
+    label.appendChild(actions);
+  }
+
+  rowEl.appendChild(label);
+
+  const itemsEl = document.createElement('div');
+  itemsEl.className = 'row-items';
+  itemsEl.dataset.rowId = isUnassigned ? 'unassigned' : row.id;
+
+  const items = isUnassigned ? unassignedMembers() : membersIn(row.id);
+  items.forEach(item => itemsEl.appendChild(buildCard(item)));
+
+  itemsEl.addEventListener('dragover', e => {
+    e.preventDefault();
+    itemsEl.classList.add('dragover');
+  });
+  itemsEl.addEventListener('dragleave', () => itemsEl.classList.remove('dragover'));
+  itemsEl.addEventListener('drop', e => {
+    e.preventDefault();
+    itemsEl.classList.remove('dragover');
+    const itemId = e.dataTransfer.getData('text/item-id');
+    const targetRoleId = isUnassigned ? null : row.id;
+    moveItem(itemId, targetRoleId);
+  });
+
+  rowEl.appendChild(itemsEl);
+  return rowEl;
+}
+
+function buildCard(item) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.draggable = true;
+  card.dataset.itemId = item.id;
+
+  // Confidence dot
+  const dot = document.createElement('span');
+  dot.className = 'conf-dot ' + (item.confidence || 'medium');
+  dot.title = 'Confidence: ' + (item.confidence || 'medium') + ' — click to cycle';
+  dot.onclick = (e) => {
+    e.stopPropagation();
+    cycleConfidence(item.id, item.confidence || 'medium');
+  };
+  card.appendChild(dot);
+
+  const label = document.createElement('span');
+  label.textContent = item.text;
+  card.appendChild(label);
+
+  const dup = document.createElement('span');
+  dup.className = 'x dup-item';
+  dup.textContent = '⧉';
+  dup.title = 'Duplicate item';
+  dup.onclick = (e) => {
+    e.stopPropagation();
+    duplicateItem(item.id);
+  };
+  card.appendChild(dup);
+
+  const x = document.createElement('span');
+  x.className = 'x';
+  x.textContent = '✕';
+  x.onclick = (e) => {
+    e.stopPropagation();
+    removeItem(item.id);
+  };
+  card.appendChild(x);
+
+  card.addEventListener('dragstart', e => {
+    e.dataTransfer.setData('text/item-id', item.id);
+    e.dataTransfer.setData('text/row-id', item.role_id || 'unassigned');
+    setTimeout(() => card.classList.add('dragging'), 0);
+  });
+  card.addEventListener('dragend', () => card.classList.remove('dragging'));
+
+  return card;
+}
+
+// ── Mutations ────────────────────────────────────────────────
+async function moveItem(itemId, targetRoleId) {
+  const item = members.find(m => m.id === itemId);
+  if (!item || item.role_id === targetRoleId) return;
+  await supabase.from('members').update({ role_id: targetRoleId }).eq('id', itemId);
+  item.role_id = targetRoleId;
+  render();
+}
+
+async function cycleConfidence(itemId, current) {
+  const next = current === 'low' ? 'medium' : current === 'medium' ? 'high' : 'low';
+  await supabase.from('members').update({ confidence: next }).eq('id', itemId);
+  const item = members.find(m => m.id === itemId);
+  if (item) item.confidence = next;
+  render();
+}
+
+async function addItem(text) {
+  if (!text.trim()) return;
+  const { data } = await supabase.from('members').insert({ text: text.trim() }).select();
+  if (data && data[0]) members.push(data[0]);
+  render();
+}
+
+async function addRole(name) {
+  if (!name.trim()) return;
+  const { data } = await supabase.from('roles').insert({ name: name.trim() }).select();
+  if (data && data[0]) roles.push(data[0]);
+  render();
+}
+
+async function duplicateItem(itemId) {
+  const orig = members.find(m => m.id === itemId);
+  if (!orig) return;
+  const { data } = await supabase.from('members').insert({
+    text: orig.text, role_id: orig.role_id, confidence: orig.confidence || 'medium'
+  }).select();
+  if (data && data[0]) members.push(data[0]);
+  render();
+}
+
+async function duplicateRow(roleId) {
+  const row = roles.find(r => r.id === roleId);
+  if (!row) return;
+  const { data } = await supabase.from('roles').insert({ name: row.name }).select();
+  if (data && data[0]) roles.push(data[0]);
+  render();
+}
+
+async function removeItem(itemId) {
+  await supabase.from('members').delete().eq('id', itemId);
+  members = members.filter(m => m.id !== itemId);
+  render();
+}
+
+async function deleteRow(roleId) {
+  // Send members to unassigned (role_id = null), then delete the role
+  await supabase.from('members').update({ role_id: null }).eq('role_id', roleId);
+  await supabase.from('roles').delete().eq('id', roleId);
+  members.forEach(m => { if (m.role_id === roleId) m.role_id = null; });
+  roles = roles.filter(r => r.id !== roleId);
+  render();
+}
+
+async function seedData() {
+  // Insert roles
+  for (let i = 0; i < defaultRoles.length; i++) {
+    await supabase.from('roles').insert({ name: defaultRoles[i], position: i });
+  }
+  // Insert members (all unassigned)
+  for (let i = 0; i < defaultMembers.length; i++) {
+    await supabase.from('members').insert({ text: defaultMembers[i], position: i });
+  }
+  await fetchAll();
+  render();
+}
+
+// ── Event wiring ─────────────────────────────────────────────
+document.getElementById('add-item-btn').onclick = () => {
+  const input = document.getElementById('new-item-input');
+  addItem(input.value);
+  input.value = '';
+  input.focus();
+};
+document.getElementById('new-item-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('add-item-btn').click();
+});
+
+document.getElementById('add-role-btn').onclick = () => {
+  const input = document.getElementById('new-role-input');
+  addRole(input.value);
+  input.value = '';
+  input.focus();
+};
+document.getElementById('new-role-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('add-role-btn').click();
+});
+
+document.getElementById('seed-btn').onclick = () => {
+  if (roles.length === 0 && members.length === 0) {
+    seedData();
+  } else {
+    if (confirm('Tables already have data. Seed anyway? This will add duplicates.')) seedData();
+  }
+};
+
+// ── Init ─────────────────────────────────────────────────────
+async function init() {
+  if (!CONFIGURED) return;
+  try {
+    await fetchAll();
+    render();
+  } catch (err) {
+    document.getElementById('loading').innerHTML = '<span style="color:var(--danger)">Error loading from Supabase: ' + err.message + '</span>';
+  }
+}
+init();
+</script>
+</body>
+</html>
