@@ -243,8 +243,8 @@
 
 <script>
 // ── Supabase Config ──────────────────────────────────────────
-const SUPABASE_URL = 'YOUR_SUPABASE_URL';
-const SUPABASE_KEY = 'YOUR_SUPABASE_ANON_KEY';
+const SUPABASE_URL = 'https://qjtzednadniskhtpjzyw.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqdHplZG5hZG5pc2todHBqenl3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYzODMxNDAsImV4cCI6MjA5MTk1OTE0MH0.QTDrMmEFbU-EVrgb12BF4NkWa89xSPzM9c_Cy1Hbf98';
 // ─────────────────────────────────────────────────────────────
 
 const defaultRoles = [
@@ -258,7 +258,7 @@ const defaultMembers = [
   "Mcraven Akira Fernandez", "Michael Litang"
 ];
 
-const CONFIGURED = SUPABASE_URL !== 'YOUR_SUPABASE_URL' && SUPABASE_KEY !== 'YOUR_SUPABASE_ANON_KEY';
+const CONFIGURED = SUPABASE_URL !== 'https://qjtzednadniskhtpjzyw.supabase.co' && SUPABASE_KEY !== 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqdHplZG5hZG5pc2todHBqenl3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYzODMxNDAsImV4cCI6MjA5MTk1OTE0MH0.QTDrMmEFbU-EVrgb12BF4NkWa89xSPzM9c_Cy1Hbf98';
 let supabase = null;
 
 if (CONFIGURED) {
