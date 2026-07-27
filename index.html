@@ -486,14 +486,12 @@ async function deleteRow(roleId) {
 }
 
 async function seedData() {
-  // Insert roles
-  for (let i = 0; i < defaultRoles.length; i++) {
-    await supabase.from('roles').insert({ name: defaultRoles[i], position: i });
-  }
-  // Insert members (all unassigned)
-  for (let i = 0; i < defaultMembers.length; i++) {
-    await supabase.from('members').insert({ text: defaultMembers[i], position: i });
-  }
+  const roleRows = defaultRoles.map((name, i) => ({ name, position: i }));
+  const { data: insertedRoles } = await supabase.from('roles').insert(roleRows).select();
+  const roleIds = insertedRoles.map(r => r.id);
+  // Members go to unassigned (role_id = null)
+  const memberRows = defaultMembers.map((text, i) => ({ text, position: i }));
+  await supabase.from('members').insert(memberRows);
   await fetchAll();
   render();
 }
